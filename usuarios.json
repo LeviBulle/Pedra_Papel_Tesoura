@@ -1,0 +1,31 @@
+{
+    "usuarios": {
+        "teste": {
+            "salt": "0fc5187d23d13728da28d51aa0615343",
+            "senha_hash": "eaf05cb91f452e2c70dbf9640d21309b8117b78398f16efdb794975609164709",
+            "vitorias": 9,
+            "empates": 14,
+            "derrotas": 12,
+            "pontos": 41,
+            "partidas": 35
+        },
+        "dority": {
+            "salt": "579a14c51698a910c9d8dfbda4a36e45",
+            "senha_hash": "f082035a30c13d3b516e078c063d75239bf7026a2f287babde39936266bea92e",
+            "vitorias": 3,
+            "empates": 4,
+            "derrotas": 2,
+            "pontos": 13,
+            "partidas": 9
+        },
+        "romeu": {
+            "salt": "4234d01ad31768f853921d5ba99e194a",
+            "senha_hash": "b8fe0d4c02320ae8cffe266280191342648b0d5573bcd29f31df471c17f7687f",
+            "vitorias": 2,
+            "empates": 0,
+            "derrotas": 0,
+            "pontos": 6,
+            "partidas": 2
+        }
+    }
+}
