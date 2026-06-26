@@ -5,6 +5,7 @@ import secrets
 from pathlib import Path
 
 import emoji
+import pygame
 from tkinter import *
 from tkinter import messagebox, ttk
 
@@ -22,6 +23,22 @@ fundo = "#3b3b3b"
 LARGURA_JANELA = 430
 ALTURA_JANELA = 620
 ARQUIVO_DADOS = Path(__file__).with_name("usuarios.json")
+VOLUME_MUSICA_PADRAO = 0.07
+VOLUME_EFEITOS_PADRAO = 0.26
+VOLUME_SLIDER_PADRAO = 50
+XP_VITORIA_2_0 = 30
+XP_VITORIA_2_1 = 20
+XP_DERROTA_1_2 = -10
+XP_DERROTA_0_2 = -20
+XP_BASE_LEVEL = 100
+MULTIPLICADOR_XP_LEVEL = 1.5
+MUSICA_MENU = Path(__file__).with_name("assets") / "audio" / "menu_music.wav"
+MUSICA_GAMEPLAY = Path(__file__).with_name("assets") / "audio" / "gameplay_music.wav"
+MUSICA_LEADERBOARD = Path(__file__).with_name("assets") / "audio" / "leaderboard_music.wav"
+SOM_CLICK = Path(__file__).with_name("assets") / "audio" / "click.wav"
+SOM_EMPATE = Path(__file__).with_name("assets") / "audio" / "empate.wav"
+SOM_VITORIA = Path(__file__).with_name("assets") / "audio" / "voce_venceu.wav"
+SOM_DERROTA = Path(__file__).with_name("assets") / "audio" / "voce_perdeu.wav"
 OPCOES = ("Pedra", "Papel", "Tesoura")
 SIMBOLOS = {
     "Pedra": emoji.emojize(":raised_fist:"),
@@ -45,6 +62,16 @@ class PedraPapelTesoura:
 
         self.usuario_atual = None
         self.dados = self.carregar_dados()
+        self.audio_disponivel = self.inicializar_audio()
+        self.musica_atual = None
+        self.volume_musica = VOLUME_MUSICA_PADRAO
+        self.volume_efeitos = VOLUME_EFEITOS_PADRAO
+        self.volume_musica_slider = VOLUME_SLIDER_PADRAO
+        self.volume_efeitos_slider = VOLUME_SLIDER_PADRAO
+        self.som_click = self.carregar_som(SOM_CLICK, "som de click")
+        self.som_empate = self.carregar_som(SOM_EMPATE, "som de empate")
+        self.som_vitoria = self.carregar_som(SOM_VITORIA, "som de vitoria")
+        self.som_derrota = self.carregar_som(SOM_DERROTA, "som de derrota")
 
         self.estilo = ttk.Style(self.janela)
         self.estilo.theme_use("clam")
@@ -65,7 +92,84 @@ class PedraPapelTesoura:
         self.frame_baixo.place(x=0, y=105, width=LARGURA_JANELA, height=ALTURA_JANELA - 105)
         self.frame_baixo.pack_propagate(False)
 
+        self.janela.protocol("WM_DELETE_WINDOW", self.fechar_jogo)
+        self.janela.bind_all("<Button-1>", self.tocar_click)
         self.mostrar_menu()
+
+    def inicializar_audio(self):
+        try:
+            pygame.mixer.init()
+            return True
+        except pygame.error as erro:
+            messagebox.showwarning("Aviso", f"Nao foi possivel iniciar o audio:\n{erro}")
+            return False
+
+    def tocar_musica(self, caminho):
+        if not self.audio_disponivel:
+            return
+
+        if not caminho.exists():
+            messagebox.showwarning("Aviso", f"Musica nao encontrada em:\n{caminho}")
+            return
+
+        if self.musica_atual == caminho and pygame.mixer.music.get_busy():
+            return
+
+        try:
+            pygame.mixer.music.stop()
+            pygame.mixer.music.load(str(caminho))
+            pygame.mixer.music.set_volume(self.volume_musica)
+            pygame.mixer.music.play(-1)
+            self.musica_atual = caminho
+        except pygame.error as erro:
+            messagebox.showwarning("Aviso", f"Nao foi possivel tocar a musica:\n{erro}")
+
+    def carregar_som(self, caminho, descricao):
+        if not self.audio_disponivel:
+            return None
+
+        if not caminho.exists():
+            messagebox.showwarning("Aviso", f"{descricao.capitalize()} nao encontrado em:\n{caminho}")
+            return None
+
+        try:
+            som = pygame.mixer.Sound(str(caminho))
+            som.set_volume(self.volume_efeitos)
+            return som
+        except pygame.error as erro:
+            messagebox.showwarning("Aviso", f"Nao foi possivel carregar {descricao}:\n{erro}")
+            return None
+
+    def tocar_click(self, evento=None):
+        self.tocar_som(self.som_click)
+
+    def tocar_som(self, som):
+        if som:
+            som.play()
+
+    def ajustar_volume_musica(self, valor):
+        self.volume_musica_slider = float(valor)
+        self.volume_musica = min(1, VOLUME_MUSICA_PADRAO * self.volume_musica_slider / VOLUME_SLIDER_PADRAO)
+        if self.audio_disponivel:
+            pygame.mixer.music.set_volume(self.volume_musica)
+
+    def ajustar_volume_efeitos(self, valor):
+        self.volume_efeitos_slider = float(valor)
+        self.volume_efeitos = min(1, VOLUME_EFEITOS_PADRAO * self.volume_efeitos_slider / VOLUME_SLIDER_PADRAO)
+        for som in (self.som_click, self.som_empate, self.som_vitoria, self.som_derrota):
+            if som:
+                som.set_volume(self.volume_efeitos)
+
+    def parar_musica(self):
+        if self.audio_disponivel:
+            pygame.mixer.music.stop()
+            self.musica_atual = None
+
+    def fechar_jogo(self):
+        self.parar_musica()
+        if pygame.mixer.get_init():
+            pygame.mixer.quit()
+        self.janela.destroy()
 
     def carregar_dados(self):
         if not ARQUIVO_DADOS.exists():
@@ -76,6 +180,7 @@ class PedraPapelTesoura:
                 dados = json.load(arquivo)
                 if "usuarios" not in dados:
                     return {"usuarios": {}}
+                self.atualizar_usuarios_antigos(dados)
                 return dados
         except (json.JSONDecodeError, OSError):
             messagebox.showwarning(
@@ -84,9 +189,46 @@ class PedraPapelTesoura:
             )
             return {"usuarios": {}}
 
+    def atualizar_usuarios_antigos(self, dados):
+        alterou = False
+        for usuario in dados.get("usuarios", {}).values():
+            if "xp" not in usuario:
+                usuario["xp"] = max(0, usuario.get("pontos", 0))
+                alterou = True
+            for campo in ("vitorias", "empates", "derrotas", "pontos", "partidas"):
+                if campo not in usuario:
+                    usuario[campo] = 0
+                    alterou = True
+        if alterou:
+            self.salvar_dados_externos(dados)
+
+    def salvar_dados_externos(self, dados):
+        with ARQUIVO_DADOS.open("w", encoding="utf-8") as arquivo:
+            json.dump(dados, arquivo, indent=4, ensure_ascii=False)
+
     def salvar_dados(self):
         with ARQUIVO_DADOS.open("w", encoding="utf-8") as arquivo:
             json.dump(self.dados, arquivo, indent=4, ensure_ascii=False)
+
+    def xp_para_proximo_level(self, level):
+        return int(XP_BASE_LEVEL * (MULTIPLICADOR_XP_LEVEL ** (level - 1)))
+
+    def progresso_level(self, xp_total):
+        level = 1
+        xp_restante = max(0, xp_total)
+        xp_necessario = self.xp_para_proximo_level(level)
+
+        while xp_restante >= xp_necessario:
+            xp_restante -= xp_necessario
+            level += 1
+            xp_necessario = self.xp_para_proximo_level(level)
+
+        return level, xp_restante, xp_necessario
+
+    def aplicar_xp(self, jogador, xp_ganho):
+        jogador["xp"] = max(0, jogador.get("xp", 0) + xp_ganho)
+        jogador["pontos"] = jogador["xp"]
+        return jogador["xp"]
 
     def criar_hash_senha(self, senha, salt=None):
         salt = salt or secrets.token_hex(16)
@@ -117,6 +259,7 @@ class PedraPapelTesoura:
         ).pack()
 
     def mostrar_menu(self):
+        self.tocar_musica(MUSICA_MENU)
         self.limpar_tela()
         nome = self.usuario_atual or "nenhum usuario conectado"
         self.cabecalho("Pedra, Papel e Tesoura", f"Usuario atual: {nome}")
@@ -129,7 +272,8 @@ class PedraPapelTesoura:
             ("Entrar com usuario", self.mostrar_login),
             ("Criar usuario", self.mostrar_cadastro),
             ("Leaderboard", self.mostrar_ranking),
-            ("Sair", self.janela.destroy),
+            ("Volume", self.mostrar_volume),
+            ("Sair", self.fechar_jogo),
         ]
 
         for texto, comando in botoes:
@@ -140,6 +284,84 @@ class PedraPapelTesoura:
                 style="Menu.TButton",
                 width=24,
             ).pack(pady=7)
+
+    def mostrar_volume(self):
+        self.tocar_musica(MUSICA_MENU)
+        self.limpar_tela()
+        self.cabecalho("Volume", "Ajuste musica e efeitos sonoros")
+
+        caixa = Frame(self.frame_baixo, bg=co0)
+        caixa.pack(expand=True, fill=X, padx=42)
+
+        Label(
+            caixa,
+            text="Musica",
+            bg=co0,
+            fg=co1,
+            font=("Arial", 12, "bold"),
+        ).pack(anchor=W, pady=(8, 2))
+
+        lbl_musica = Label(
+            caixa,
+            text=f"{int(self.volume_musica_slider)}%",
+            bg=co0,
+            fg=co1,
+            font=("Arial", 10),
+        )
+        lbl_musica.pack(anchor=E)
+
+        escala_musica = ttk.Scale(
+            caixa,
+            from_=0,
+            to=100,
+            orient=HORIZONTAL,
+            command=lambda valor: self.atualizar_volume_musica(valor, lbl_musica),
+        )
+        escala_musica.set(self.volume_musica_slider)
+        escala_musica.pack(fill=X, pady=(0, 22))
+
+        Label(
+            caixa,
+            text="Efeitos sonoros",
+            bg=co0,
+            fg=co1,
+            font=("Arial", 12, "bold"),
+        ).pack(anchor=W, pady=(8, 2))
+
+        lbl_efeitos = Label(
+            caixa,
+            text=f"{int(self.volume_efeitos_slider)}%",
+            bg=co0,
+            fg=co1,
+            font=("Arial", 10),
+        )
+        lbl_efeitos.pack(anchor=E)
+
+        escala_efeitos = ttk.Scale(
+            caixa,
+            from_=0,
+            to=100,
+            orient=HORIZONTAL,
+            command=lambda valor: self.atualizar_volume_efeitos(valor, lbl_efeitos),
+        )
+        escala_efeitos.set(self.volume_efeitos_slider)
+        escala_efeitos.pack(fill=X, pady=(0, 28))
+
+        botoes = Frame(caixa, bg=co0)
+        botoes.pack()
+        ttk.Button(botoes, text="Testar efeito", command=lambda: self.tocar_som(self.som_click), width=14).pack(
+            side=LEFT,
+            padx=5,
+        )
+        ttk.Button(botoes, text="Voltar", command=self.mostrar_menu, width=14).pack(side=LEFT, padx=5)
+
+    def atualizar_volume_musica(self, valor, label):
+        self.ajustar_volume_musica(valor)
+        label.configure(text=f"{int(float(valor))}%")
+
+    def atualizar_volume_efeitos(self, valor, label):
+        self.ajustar_volume_efeitos(valor)
+        label.configure(text=f"{int(float(valor))}%")
 
     def mostrar_cadastro(self):
         self.limpar_tela()
@@ -193,6 +415,7 @@ class PedraPapelTesoura:
             "empates": 0,
             "derrotas": 0,
             "pontos": 0,
+            "xp": 0,
             "partidas": 0,
         }
         self.salvar_dados()
@@ -222,6 +445,8 @@ class PedraPapelTesoura:
             self.mostrar_login()
             return
 
+        self.tocar_musica(MUSICA_GAMEPLAY)
+        self.iniciar_partida()
         self.limpar_tela()
         self.cabecalho("Jo Ken Po!", f"Boa sorte, {self.usuario_atual}")
 
@@ -232,14 +457,27 @@ class PedraPapelTesoura:
             fg=co1,
             font=("Arial", 10, "bold"),
         )
-        self.lbl_placar.pack(pady=(16, 8))
+        self.lbl_placar.pack(pady=(10, 4))
+
+        self.barra_xp = ttk.Progressbar(self.frame_baixo, maximum=100, value=0, length=330)
+        self.barra_xp.pack(pady=(0, 2))
+
+        self.lbl_xp = Label(
+            self.frame_baixo,
+            text="",
+            bg=co0,
+            fg=co1,
+            font=("Arial", 9),
+        )
+        self.lbl_xp.pack(pady=(0, 4))
+        self.atualizar_barra_xp()
 
         self.lbl_contagem = Label(
             self.frame_baixo,
             text="Escolha sua jogada",
             bg=co0,
             fg=co1,
-            font=("Arial", 24, "bold"),
+            font=("Arial", 20, "bold"),
             width=18,
             height=2,
         )
@@ -296,14 +534,27 @@ class PedraPapelTesoura:
         self.btn_rodape_dir.pack(side=LEFT, padx=5)
         self.configurar_rodape_menu()
 
+    def iniciar_partida(self):
+        self.round_atual = 1
+        self.rounds_usuario = 0
+        self.rounds_cpu = 0
+        self.empates_partida = 0
+
     def texto_placar(self):
         placar = self.dados["usuarios"][self.usuario_atual]
+        level, _, _ = self.progresso_level(placar.get("xp", 0))
         return (
-            f"Pontos: {placar['pontos']}   "
-            f"Vitorias: {placar['vitorias']}   "
-            f"Empates: {placar['empates']}   "
-            f"Derrotas: {placar['derrotas']}"
+            f"Round {self.round_atual}   "
+            f"{self.usuario_atual}: {self.rounds_usuario} x {self.rounds_cpu} CPU   "
+            f"Level {level}"
         )
+
+    def atualizar_barra_xp(self):
+        jogador = self.dados["usuarios"][self.usuario_atual]
+        level, xp_level, xp_necessario = self.progresso_level(jogador.get("xp", 0))
+        progresso = (xp_level / xp_necessario) * 100 if xp_necessario else 0
+        self.barra_xp.configure(value=progresso)
+        self.lbl_xp.configure(text=f"XP: {xp_level} / {xp_necessario} para o Level {level + 1}")
 
     def texto_display_inicial(self):
         return f"{self.usuario_atual}\n?\nx\n?\nCPU"
@@ -332,6 +583,7 @@ class PedraPapelTesoura:
         self.animar_contagem(["Jo", "Ken", "PO!"], 0)
 
     def preparar_nova_rodada(self):
+        self.lbl_placar.configure(text=self.texto_placar())
         self.lbl_contagem.configure(text="Escolha sua jogada")
         self.lbl_display.configure(text=self.texto_display_inicial())
         self.lbl_resultado.configure(text="")
@@ -376,24 +628,31 @@ class PedraPapelTesoura:
         usuario = self.escolha_usuario
         cpu = self.escolha_cpu
         jogador = self.dados["usuarios"][self.usuario_atual]
+        partida_encerrada = False
 
         if usuario == cpu:
             texto = "Empate!"
             cor = co2
+            som_resultado = self.som_empate
+            self.empates_partida += 1
             jogador["empates"] += 1
-            jogador["pontos"] += 1
         elif VENCE_DE[usuario] == cpu:
-            texto = "Voce venceu!"
+            self.rounds_usuario += 1
+            texto = "Round vencido!"
             cor = co4
-            jogador["vitorias"] += 1
-            jogador["pontos"] += 3
+            som_resultado = self.som_vitoria
+            partida_encerrada = self.rounds_usuario == 2
         else:
-            texto = "CPU venceu!"
+            self.rounds_cpu += 1
+            texto = "Round perdido!"
             cor = co5
-            jogador["derrotas"] += 1
+            som_resultado = self.som_derrota
+            partida_encerrada = self.rounds_cpu == 2
 
-        jogador["partidas"] += 1
-        self.salvar_dados()
+        self.tocar_som(som_resultado)
+
+        if usuario != cpu and not partida_encerrada:
+            self.round_atual += 1
 
         self.lbl_placar.configure(text=self.texto_placar())
         self.lbl_contagem.configure(text="Resultado")
@@ -403,32 +662,99 @@ class PedraPapelTesoura:
         for botao in self.botoes_jogada:
             botao.configure(state=DISABLED)
 
-        self.configurar_rodape_resultado()
+        if partida_encerrada:
+            xp_ganho = self.finalizar_partida(jogador)
+            self.salvar_dados()
+            self.atualizar_barra_xp()
+            self.btn_rodape_esq.configure(text="Aguarde", command=lambda: None, state=DISABLED)
+            self.btn_rodape_dir.configure(text="Aguarde", command=lambda: None, state=DISABLED)
+            self.janela.after(1000, lambda: self.mostrar_finalizacao(xp_ganho))
+        else:
+            self.salvar_dados()
+            self.configurar_rodape_resultado()
+
+    def finalizar_partida(self, jogador):
+        jogador["partidas"] += 1
+
+        if self.rounds_usuario == 2:
+            jogador["vitorias"] += 1
+            xp_ganho = XP_VITORIA_2_0 if self.rounds_cpu == 0 else XP_VITORIA_2_1
+        else:
+            jogador["derrotas"] += 1
+            xp_ganho = XP_DERROTA_0_2 if self.rounds_usuario == 0 else XP_DERROTA_1_2
+
+        self.aplicar_xp(jogador, xp_ganho)
+        return xp_ganho
+
+    def mostrar_finalizacao(self, xp_ganho):
+        jogador_venceu = self.rounds_usuario == 2
+        self.limpar_tela()
+        self.cabecalho("finalize ele!", f"{self.usuario_atual}: {self.rounds_usuario} x {self.rounds_cpu} CPU")
+
+        caixa = Frame(self.frame_baixo, bg=co0)
+        caixa.pack(expand=True)
+
+        mensagem = "jogador venceu!" if jogador_venceu else "jogador perdeu!"
+        cor = co4 if jogador_venceu else co5
+        Label(
+            caixa,
+            text=mensagem,
+            bg=co0,
+            fg=cor,
+            font=("Arial", 24, "bold"),
+        ).pack(pady=(0, 16))
+
+        texto_xp = f"XP: +{xp_ganho}" if xp_ganho >= 0 else f"XP: {xp_ganho}"
+        Label(
+            caixa,
+            text=texto_xp,
+            bg=co0,
+            fg=co1,
+            font=("Arial", 14, "bold"),
+        ).pack(pady=(0, 10))
+
+        jogador = self.dados["usuarios"][self.usuario_atual]
+        level, xp_level, xp_necessario = self.progresso_level(jogador.get("xp", 0))
+        Label(
+            caixa,
+            text=f"Level {level}   XP {xp_level}/{xp_necessario}",
+            bg=co0,
+            fg=co1,
+            font=("Arial", 11),
+        ).pack(pady=(0, 20))
+
+        botoes = Frame(caixa, bg=co0)
+        botoes.pack()
+        ttk.Button(botoes, text="Jogar de novo", command=self.mostrar_jogo, width=14).pack(side=LEFT, padx=5)
+        ttk.Button(botoes, text="Menu", command=self.mostrar_menu, width=14).pack(side=LEFT, padx=5)
 
     def mostrar_ranking(self):
+        self.tocar_musica(MUSICA_LEADERBOARD)
         self.limpar_tela()
-        self.cabecalho("Leaderboard", "Ranking salvo por usuario")
+        self.cabecalho("Leaderboard", "Ranking por level e experiencia")
 
-        colunas = ("posicao", "usuario", "pontos", "vitorias", "empates", "derrotas", "partidas")
+        colunas = ("posicao", "usuario", "level", "xp", "progresso", "vitorias", "derrotas", "partidas")
         tabela = ttk.Treeview(self.frame_baixo, columns=colunas, show="headings", height=12)
 
         titulos = {
             "posicao": "#",
             "usuario": "Usuario",
-            "pontos": "Pontos",
+            "level": "Lvl",
+            "xp": "XP",
+            "progresso": "Prox.",
             "vitorias": "V",
-            "empates": "E",
             "derrotas": "D",
-            "partidas": "Partidas",
+            "partidas": "P",
         }
         larguras = {
-            "posicao": 40,
-            "usuario": 110,
-            "pontos": 60,
-            "vitorias": 45,
-            "empates": 45,
-            "derrotas": 45,
-            "partidas": 65,
+            "posicao": 30,
+            "usuario": 85,
+            "level": 45,
+            "xp": 55,
+            "progresso": 70,
+            "vitorias": 35,
+            "derrotas": 35,
+            "partidas": 45,
         }
 
         for coluna in colunas:
@@ -438,7 +764,8 @@ class PedraPapelTesoura:
         ranking = sorted(
             self.dados["usuarios"].items(),
             key=lambda item: (
-                item[1].get("pontos", 0),
+                self.progresso_level(item[1].get("xp", 0))[0],
+                item[1].get("xp", 0),
                 item[1].get("vitorias", 0),
                 -item[1].get("derrotas", 0),
             ),
@@ -446,15 +773,17 @@ class PedraPapelTesoura:
         )
 
         for posicao, (nome, info) in enumerate(ranking, start=1):
+            level, xp_level, xp_necessario = self.progresso_level(info.get("xp", 0))
             tabela.insert(
                 "",
                 END,
                 values=(
                     posicao,
                     nome,
-                    info.get("pontos", 0),
+                    level,
+                    info.get("xp", 0),
+                    f"{xp_level}/{xp_necessario}",
                     info.get("vitorias", 0),
-                    info.get("empates", 0),
                     info.get("derrotas", 0),
                     info.get("partidas", 0),
                 ),
