@@ -3,12 +3,12 @@
         "teste": {
             "salt": "0fc5187d23d13728da28d51aa0615343",
             "senha_hash": "eaf05cb91f452e2c70dbf9640d21309b8117b78398f16efdb794975609164709",
-            "vitorias": 45,
-            "empates": 81,
-            "derrotas": 47,
-            "pontos": 309,
-            "partidas": 131,
-            "xp": 309
+            "vitorias": 50,
+            "empates": 98,
+            "derrotas": 55,
+            "pontos": 329,
+            "partidas": 144,
+            "xp": 329
         },
         "dority": {
             "salt": "579a14c51698a910c9d8dfbda4a36e45",

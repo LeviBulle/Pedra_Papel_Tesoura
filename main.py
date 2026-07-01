@@ -11,7 +11,6 @@ from tkinter import messagebox, ttk
 
 from visual_assets import VisualAssetLoader
 
-
 # Paleta de cores usada na interface.
 co0 = "#FFFFFF"
 co1 = "#333333"
@@ -21,10 +20,11 @@ co4 = "#34eb3d"
 co5 = "#e85151"
 co6 = "#f4f4f4"
 fundo = "#3b3b3b"
+cor_papel = "#d9b06c"
 
 # Configuracoes gerais da janela e do arquivo onde os usuarios sao salvos.
-LARGURA_JANELA = 430
-ALTURA_JANELA = 620
+LARGURA_JANELA = 512
+ALTURA_JANELA = 768
 ARQUIVO_DADOS = Path(__file__).with_name("usuarios.json")
 
 # Volumes base. O slider usa 50 como centro para manter o volume inicial agradavel.
@@ -109,7 +109,6 @@ class PedraPapelTesoura:
         self.som_game_win = self.carregar_som(SOM_GAME_WIN, "som de game win")
         self.som_game_over = self.carregar_som(SOM_GAME_OVER, "som de game over")
         self.assets_visuais = VisualAssetLoader()
-
         # Estilos compartilhados pelos botoes ttk.
         self.estilo = ttk.Style(self.janela)
         self.estilo.theme_use("clam")
@@ -347,52 +346,16 @@ class PedraPapelTesoura:
         for widget in self.frame_baixo.winfo_children():
             widget.destroy()
 
-    def cabecalho(self, titulo, subtitulo=""):
-        """Desenha o cabecalho da tela atual.
-
-        titulo: texto principal grande.
-        subtitulo: texto menor abaixo do titulo.
-        """
-        self.frame_cima.configure(bg=co1)
-        self.frame_baixo.configure(bg=co0)
-        Label(
-            self.frame_cima,
-            text=titulo,
-            bg=co1,
-            fg=co2,
-            font=("Arial", 22, "bold"),
-        ).pack(pady=(18, 3))
-
-        Label(
-            self.frame_cima,
-            text=subtitulo,
-            bg=co1,
-            fg=co0,
-            font=("Arial", 10),
-        ).pack()
-
     def mostrar_menu(self):
         """Mostra o menu principal com os atalhos para cada tela."""
         self.tocar_musica(MUSICA_MENU)
         self.limpar_tela()
-        nome = self.usuario_atual or "nenhum usuario conectado"
-        self.cabecalho_menu_visual(nome)
+        largura, altura = self.tamanho_tela_para_fundo("bg_main.jpg")
+        self.janela.geometry(f"{largura}x{altura}")
+        self.frame_cima.place_forget()
+        self.frame_baixo.place(x=0, y=0, width=largura, height=altura)
 
-        canvas = self.criar_canvas_menu()
-        canvas.create_text(
-            LARGURA_JANELA // 2 + 2,
-            47,
-            text="ESCOLHA SUA LUTA",
-            fill="#050807",
-            font=("Arial Black", 17),
-        )
-        canvas.create_text(
-            LARGURA_JANELA // 2,
-            45,
-            text="ESCOLHA SUA LUTA",
-            fill="#f0d9a6",
-            font=("Arial Black", 17),
-        )
+        canvas = self.criar_canvas_menu(largura, altura)
 
         botoes = [
             ("JOGAR", self.mostrar_jogo),
@@ -404,7 +367,7 @@ class PedraPapelTesoura:
         ]
 
         for indice, (texto, comando) in enumerate(botoes):
-            y = 105 + indice * 62
+            y = 315 + indice * 55
             self.desenhar_moldura_botao_menu(canvas, y)
             botao = Button(
                 canvas,
@@ -419,58 +382,43 @@ class PedraPapelTesoura:
                 cursor="hand2",
                 font=("Arial Black", 10),
             )
-            canvas.create_window(LARGURA_JANELA // 2, y, window=botao, width=295, height=43)
+            canvas.create_window(LARGURA_JANELA // 2, y, window=botao, width=285, height=40)
 
-    def cabecalho_menu_visual(self, nome):
-        """Desenha o cabecalho visual exclusivo do menu principal.
-
-        nome: usuario atual ou mensagem indicando que ninguem esta conectado.
-        """
-        self.frame_cima.configure(bg="#101918")
-        self.frame_baixo.configure(bg="#071616")
-
-        Label(
-            self.frame_cima,
-            text="PEDRA, PAPEL",
-            bg="#101918",
-            fg="#f0d9a6",
-            font=("Arial Black", 20),
-        ).pack(pady=(14, 0))
-        Label(
-            self.frame_cima,
-            text="E TESOURA",
-            bg="#101918",
-            fg="#078477",
-            font=("Arial Black", 18),
-        ).pack()
-        Label(
-            self.frame_cima,
-            text=f"Usuario atual: {nome}",
-            bg="#101918",
-            fg="#f27a10",
-            font=("Arial", 9, "bold"),
-        ).pack(pady=(2, 0))
-
-    def criar_canvas_menu(self):
-        """Cria o canvas visual do menu e aplica o fundo carregado via Pillow."""
-        largura = LARGURA_JANELA
-        altura = ALTURA_JANELA - 105
+    def criar_canvas_menu(self, largura, altura):
+        """Cria o canvas visual do menu."""
         canvas = Canvas(
             self.frame_baixo,
             width=largura,
             height=altura,
-            bg="#071616",
+            bg=co0,
             highlightthickness=0,
         )
         canvas.place(x=0, y=0, width=largura, height=altura)
-        fundo_menu = self.assets_visuais.carregar_photoimage(
-            "menu",
-            "fundo_menu_principal.png",
-            tamanho=(largura, altura),
-        )
+        fundo_menu = self.assets_visuais.carregar_fundo("bg_main.jpg", (largura, altura))
         canvas.create_image(0, 0, anchor=NW, image=fundo_menu)
         canvas.fundo_menu = fundo_menu
         return canvas
+
+    def tamanho_tela_para_fundo(self, nome_arquivo):
+        """Calcula o tamanho da janela mantendo a proporcao do fundo."""
+        largura = LARGURA_JANELA
+        largura_original, altura_original = self.assets_visuais.tamanho_fundo(nome_arquivo)
+        altura = round(largura * altura_original / largura_original)
+        return largura, altura
+
+    def preparar_tela_com_fundo(self, nome_arquivo):
+        """Limpa a tela e aplica uma imagem de fundo em tela cheia."""
+        self.limpar_tela()
+        self.frame_cima.place_forget()
+        largura, altura = self.tamanho_tela_para_fundo(nome_arquivo)
+        self.janela.geometry(f"{largura}x{altura}")
+        self.frame_baixo.place(x=0, y=0, width=largura, height=altura)
+        fundo_tela = self.assets_visuais.carregar_fundo(nome_arquivo, (largura, altura))
+        label_fundo = Label(self.frame_baixo, image=fundo_tela, borderwidth=0)
+        label_fundo.image = fundo_tela
+        label_fundo.place(x=0, y=0, width=largura, height=altura)
+        label_fundo.lower()
+        return label_fundo
 
     def desenhar_moldura_botao_menu(self, canvas, y):
         """Desenha a borda grossa atras de cada botao real do menu.
@@ -489,73 +437,58 @@ class PedraPapelTesoura:
     def mostrar_volume(self):
         """Mostra a tela de volume da musica e dos efeitos sonoros."""
         self.tocar_musica(MUSICA_MENU)
-        self.limpar_tela()
-        self.cabecalho("Volume", "Ajuste musica e efeitos sonoros")
-
-        caixa = Frame(self.frame_baixo, bg=co0)
-        caixa.pack(expand=True, fill=X, padx=42)
-
-        Label(
-            caixa,
-            text="Musica",
-            bg=co0,
-            fg=co1,
-            font=("Arial", 12, "bold"),
-        ).pack(anchor=W, pady=(8, 2))
+        self.preparar_tela_com_fundo("bg_volume.jpg")
 
         lbl_musica = Label(
-            caixa,
+            self.frame_baixo,
             text=f"{int(self.volume_musica_slider)}%",
-            bg=co0,
-            fg=co1,
-            font=("Arial", 10),
+            bg=cor_papel,
+            fg="#075b54",
+            font=("Arial Black", 13),
         )
-        lbl_musica.pack(anchor=E)
+        lbl_musica.place(x=402, y=274, width=55, height=28)
 
         escala_musica = ttk.Scale(
-            caixa,
+            self.frame_baixo,
             from_=0,
             to=100,
             orient=HORIZONTAL,
             command=lambda valor: self.atualizar_volume_musica(valor, lbl_musica),
         )
         escala_musica.set(self.volume_musica_slider)
-        escala_musica.pack(fill=X, pady=(0, 22))
-
-        Label(
-            caixa,
-            text="Efeitos sonoros",
-            bg=co0,
-            fg=co1,
-            font=("Arial", 12, "bold"),
-        ).pack(anchor=W, pady=(8, 2))
+        escala_musica.place(x=60, y=320, width=400, height=28)
 
         lbl_efeitos = Label(
-            caixa,
+            self.frame_baixo,
             text=f"{int(self.volume_efeitos_slider)}%",
-            bg=co0,
-            fg=co1,
-            font=("Arial", 10),
+            bg=cor_papel,
+            fg="#075b54",
+            font=("Arial Black", 13),
         )
-        lbl_efeitos.pack(anchor=E)
+        lbl_efeitos.place(x=402, y=395, width=55, height=28)
 
         escala_efeitos = ttk.Scale(
-            caixa,
+            self.frame_baixo,
             from_=0,
             to=100,
             orient=HORIZONTAL,
             command=lambda valor: self.atualizar_volume_efeitos(valor, lbl_efeitos),
         )
         escala_efeitos.set(self.volume_efeitos_slider)
-        escala_efeitos.pack(fill=X, pady=(0, 28))
+        escala_efeitos.place(x=60, y=440, width=400, height=28)
 
-        botoes = Frame(caixa, bg=co0)
-        botoes.pack()
-        ttk.Button(botoes, text="Testar efeito", command=lambda: self.tocar_som(self.som_click), width=14).pack(
-            side=LEFT,
-            padx=5,
+        ttk.Button(self.frame_baixo, text="Testar efeito", command=lambda: self.tocar_som(self.som_click)).place(
+            x=98,
+            y=520,
+            width=150,
+            height=44,
         )
-        ttk.Button(botoes, text="Voltar", command=self.mostrar_menu, width=14).pack(side=LEFT, padx=5)
+        ttk.Button(self.frame_baixo, text="Voltar", command=self.mostrar_menu).place(
+            x=270,
+            y=520,
+            width=145,
+            height=44,
+        )
 
     def atualizar_volume_musica(self, valor, label):
         """Atualiza o volume da musica e o texto com a porcentagem.
@@ -577,14 +510,24 @@ class PedraPapelTesoura:
 
     def mostrar_cadastro(self):
         """Mostra a tela de criacao de usuario."""
-        self.limpar_tela()
-        self.cabecalho("Criar usuario", "Digite um nome e uma senha para jogar")
+        self.preparar_tela_com_fundo("bg_cadastro.jpg")
+        self.layout_formulario = {
+            "entrada_nome_y": 334,
+            "entrada_senha_y": 435,
+            "botao_acao_y": 507,
+            "botao_voltar_y": 570,
+        }
         self.formulario_usuario("Cadastrar", self.cadastrar_usuario)
 
     def mostrar_login(self):
         """Mostra a tela de login."""
-        self.limpar_tela()
-        self.cabecalho("Entrar", "Acesse seu usuario para pontuar no ranking")
+        self.preparar_tela_com_fundo("bg_entrar.jpg")
+        self.layout_formulario = {
+            "entrada_nome_y": 300,
+            "entrada_senha_y": 405,
+            "botao_acao_y": 478,
+            "botao_voltar_y": 540,
+        }
         self.formulario_usuario("Entrar", self.entrar_usuario)
 
     def formulario_usuario(self, texto_botao, acao):
@@ -593,30 +536,39 @@ class PedraPapelTesoura:
         texto_botao: texto do botao principal, como Entrar ou Cadastrar.
         acao: funcao chamada ao enviar o formulario.
         """
-        caixa = Frame(self.frame_baixo, bg=co0)
-        caixa.pack(expand=True)
+        layout = getattr(self, "layout_formulario", {})
+        x_entrada = 88
+        largura_entrada = 340
 
-        Label(caixa, text="Nome de usuario", bg=co0, fg=co1, font=("Arial", 11)).pack(anchor=W)
-        entrada_nome = ttk.Entry(caixa, width=32, font=("Arial", 11))
-        entrada_nome.pack(pady=(4, 14))
+        entrada_nome = ttk.Entry(self.frame_baixo, width=32, font=("Arial", 12))
+        entrada_nome.place(
+            x=x_entrada,
+            y=layout.get("entrada_nome_y", 320),
+            width=largura_entrada,
+            height=34,
+        )
 
-        Label(caixa, text="Senha", bg=co0, fg=co1, font=("Arial", 11)).pack(anchor=W)
-        entrada_senha = ttk.Entry(caixa, width=32, show="*", font=("Arial", 11))
-        entrada_senha.pack(pady=(4, 18))
+        entrada_senha = ttk.Entry(self.frame_baixo, width=32, show="*", font=("Arial", 12))
+        entrada_senha.place(
+            x=x_entrada,
+            y=layout.get("entrada_senha_y", 425),
+            width=largura_entrada,
+            height=34,
+        )
 
         def enviar_formulario(evento=None):
             """Envia o formulario pelo botao ou pela tecla Enter."""
             acao(entrada_nome.get(), entrada_senha.get())
             return "break"
 
-        botao_acao = ttk.Button(
-            caixa,
-            text=texto_botao,
-            command=enviar_formulario,
-            width=22,
+        botao_acao = ttk.Button(self.frame_baixo, text=texto_botao, command=enviar_formulario)
+        botao_acao.place(x=150, y=layout.get("botao_acao_y", 500), width=210, height=42)
+        ttk.Button(self.frame_baixo, text="Voltar ao menu", command=self.mostrar_menu).place(
+            x=150,
+            y=layout.get("botao_voltar_y", 560),
+            width=210,
+            height=42,
         )
-        botao_acao.pack(pady=5)
-        ttk.Button(caixa, text="Voltar ao menu", command=self.mostrar_menu, width=22).pack(pady=5)
 
         entrada_nome.bind("<Return>", enviar_formulario)
         entrada_senha.bind("<Return>", enviar_formulario)
@@ -686,62 +638,55 @@ class PedraPapelTesoura:
 
         self.tocar_musica(MUSICA_GAMEPLAY)
         self.iniciar_partida()
-        self.limpar_tela()
-        self.cabecalho("Jo Ken Po!", f"Boa sorte, {self.usuario_atual}")
+        self.preparar_tela_com_fundo("bg_gameplay.jpg")
 
         self.lbl_placar = Label(
             self.frame_baixo,
             text=self.texto_placar(),
-            bg=co0,
+            bg=cor_papel,
             fg=co1,
-            font=("Arial", 10, "bold"),
+            font=("Arial Black", 10),
         )
-        self.lbl_placar.pack(pady=(8, 2))
+        self.lbl_placar.place(x=116, y=142, width=280, height=26)
 
         self.barra_xp = ttk.Progressbar(self.frame_baixo, maximum=100, value=0, length=330)
-        self.barra_xp.pack(pady=(0, 1))
+        self.barra_xp.place(x=88, y=169, width=340, height=15)
 
         self.lbl_xp = Label(
             self.frame_baixo,
             text="",
-            bg=co0,
+            bg=cor_papel,
             fg=co1,
-            font=("Arial", 9),
+            font=("Arial Black", 9),
         )
-        self.lbl_xp.pack(pady=(0, 2))
+        self.lbl_xp.place(x=125, y=195, width=265, height=24)
         self.atualizar_barra_xp()
 
         self.lbl_contagem = Label(
             self.frame_baixo,
             text="",
-            bg=co0,
+            bg=cor_papel,
             fg=co1,
-            font=("Arial", 25, "bold"),
-            width=18,
-            height=2,
+            font=("Arial Black", 22),
         )
-        self.lbl_contagem.pack()
+        self.lbl_contagem.place(x=72, y=225, width=370, height=52)
 
         self.lbl_display = Label(
             self.frame_baixo,
             text=self.texto_display_inicial(),
-            bg=co6,
+            bg="#075b54",
             fg=co1,
             font=("Arial", 12, "bold"),
             justify=CENTER,
             relief="groove",
-            width=35,
-            height=6,
         )
-        self.lbl_display.pack(pady=4)
-
-        botoes = Frame(self.frame_baixo, bg=co0)
-        botoes.pack(pady=6)
+        self.lbl_display.place(x=58, y=292, width=396, height=96)
 
         self.botoes_jogada = []
+        posicoes_botoes = (56, 201, 346)
         for opcao in OPCOES:
             botao = Button(
-                botoes,
+                self.frame_baixo,
                 text=f"{SIMBOLOS[opcao]}\n{opcao}",
                 bg=co2,
                 fg=co1,
@@ -752,25 +697,22 @@ class PedraPapelTesoura:
                 height=3,
                 command=lambda escolha=opcao: self.iniciar_rodada(escolha),
             )
-            botao.pack(side=LEFT, padx=7)
+            botao.place(x=posicoes_botoes[len(self.botoes_jogada)], y=416, width=110, height=82)
             self.botoes_jogada.append(botao)
 
         self.lbl_resultado = Label(
             self.frame_baixo,
             text="",
-            bg=co0,
+            bg=cor_papel,
             fg=co1,
             font=("Arial", 14, "bold"),
-            height=1,
         )
-        self.lbl_resultado.pack(pady=3)
+        self.lbl_resultado.place(x=120, y=504, width=275, height=28)
 
-        rodape = Frame(self.frame_baixo, bg=co0)
-        rodape.pack(pady=(6, 0))
-        self.btn_rodape_esq = ttk.Button(rodape, width=14)
-        self.btn_rodape_esq.pack(side=LEFT, padx=5)
-        self.btn_rodape_dir = ttk.Button(rodape, width=14)
-        self.btn_rodape_dir.pack(side=LEFT, padx=5)
+        self.btn_rodape_esq = ttk.Button(self.frame_baixo, width=14)
+        self.btn_rodape_esq.place(x=90, y=570, width=130, height=40)
+        self.btn_rodape_dir = ttk.Button(self.frame_baixo, width=14)
+        self.btn_rodape_dir.place(x=292, y=570, width=130, height=40)
         self.preparar_nova_rodada()
 
     def iniciar_partida(self):
@@ -973,54 +915,47 @@ class PedraPapelTesoura:
         """
         jogador_venceu = self.rounds_usuario == 2
         self.tocar_som(self.som_game_win if jogador_venceu else self.som_game_over)
-        self.limpar_tela()
-        self.cabecalho("finalize ele!", f"{self.usuario_atual}: {self.rounds_usuario} x {self.rounds_cpu} CPU")
-
-        caixa = Frame(self.frame_baixo, bg=co0)
-        caixa.pack(expand=True)
-
-        mensagem = "jogador venceu!" if jogador_venceu else "jogador perdeu!"
-        cor = co4 if jogador_venceu else co5
-        Label(
-            caixa,
-            text=mensagem,
-            bg=co0,
-            fg=cor,
-            font=("Arial", 24, "bold"),
-        ).pack(pady=(0, 16))
+        self.preparar_tela_com_fundo("bg_venceu.jpg" if jogador_venceu else "bg_perdeu.jpg")
 
         texto_xp = f"XP: +{xp_ganho}" if xp_ganho >= 0 else f"XP: {xp_ganho}"
         Label(
-            caixa,
+            self.frame_baixo,
             text=texto_xp,
-            bg=co0,
-            fg=co1,
-            font=("Arial", 14, "bold"),
-        ).pack(pady=(0, 10))
+            bg="#062d2b",
+            fg=co2 if xp_ganho >= 0 else co5,
+            font=("Arial Black", 23),
+        ).place(x=170, y=405, width=175, height=48)
 
         jogador = self.dados["usuarios"][self.usuario_atual]
         level, xp_level, xp_necessario = self.progresso_level(jogador.get("xp", 0))
         Label(
-            caixa,
+            self.frame_baixo,
             text=f"Level {level}   XP {xp_level}/{xp_necessario}",
-            bg=co0,
+            bg=cor_papel,
             fg=co1,
-            font=("Arial", 11),
-        ).pack(pady=(0, 20))
+            font=("Arial Black", 11),
+        ).place(x=135, y=465, width=245, height=30)
 
-        botoes = Frame(caixa, bg=co0)
-        botoes.pack()
-        ttk.Button(botoes, text="Jogar de novo", command=self.mostrar_jogo, width=14).pack(side=LEFT, padx=5)
-        ttk.Button(botoes, text="Menu", command=self.mostrar_menu, width=14).pack(side=LEFT, padx=5)
+        ttk.Button(self.frame_baixo, text="Jogar de novo", command=self.mostrar_jogo).place(
+            x=70,
+            y=518,
+            width=175,
+            height=45,
+        )
+        ttk.Button(self.frame_baixo, text="Menu", command=self.mostrar_menu).place(
+            x=280,
+            y=518,
+            width=170,
+            height=45,
+        )
 
     def mostrar_ranking(self):
         """Mostra o leaderboard ordenado por level, XP e desempenho."""
         self.tocar_musica(MUSICA_LEADERBOARD)
-        self.limpar_tela()
-        self.cabecalho("Leaderboard", "Ranking por level e experiencia")
+        self.preparar_tela_com_fundo("bg_leaderboard.jpg")
 
         colunas = ("posicao", "usuario", "level", "xp", "progresso", "vitorias", "derrotas", "partidas")
-        tabela = ttk.Treeview(self.frame_baixo, columns=colunas, show="headings", height=12)
+        tabela = ttk.Treeview(self.frame_baixo, columns=colunas, show="headings", height=9)
 
         titulos = {
             "posicao": "#",
@@ -1075,12 +1010,20 @@ class PedraPapelTesoura:
                 ),
             )
 
-        tabela.pack(pady=(18, 12), padx=12)
+        tabela.place(x=38, y=205, width=438, height=305)
 
-        botoes = Frame(self.frame_baixo, bg=co0)
-        botoes.pack()
-        ttk.Button(botoes, text="Jogar", command=self.mostrar_jogo, width=14).pack(side=LEFT, padx=5)
-        ttk.Button(botoes, text="Menu", command=self.mostrar_menu, width=14).pack(side=LEFT, padx=5)
+        ttk.Button(self.frame_baixo, text="Jogar", command=self.mostrar_jogo).place(
+            x=122,
+            y=540,
+            width=130,
+            height=45,
+        )
+        ttk.Button(self.frame_baixo, text="Menu", command=self.mostrar_menu).place(
+            x=270,
+            y=540,
+            width=130,
+            height=45,
+        )
 
 
 if __name__ == "__main__":
